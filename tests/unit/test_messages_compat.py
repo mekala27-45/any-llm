@@ -1627,8 +1627,9 @@ def test_chat_completion_tool_calls_invalid_json() -> None:
     assert block.input == {}
 
 
-def test_chat_completion_tool_calls_empty_arguments() -> None:
-    """Test tool call with empty/None arguments falls back to empty dict."""
+@pytest.mark.parametrize("arguments", ["", "null", "[]", '"utc"', "1"])
+def test_chat_completion_tool_calls_empty_arguments(arguments: str) -> None:
+    """Test tool call with empty arguments, or JSON that is not an object, falls back to empty dict."""
     from any_llm.types.messages import ToolUseBlock
 
     completion = ChatCompletion(
@@ -1645,7 +1646,7 @@ def test_chat_completion_tool_calls_empty_arguments() -> None:
                     content=None,
                     tool_calls=[
                         ChatCompletionMessageFunctionToolCall(
-                            id="call_1", type="function", function=Function(name="fn", arguments="")
+                            id="call_1", type="function", function=Function(name="fn", arguments=arguments)
                         )
                     ],
                 ),
@@ -1656,6 +1657,7 @@ def test_chat_completion_tool_calls_empty_arguments() -> None:
     block = result.content[0]
     assert isinstance(block, ToolUseBlock)
     assert block.input == {}
+    assert result.stop_reason == "tool_use"
 
 
 def test_streaming_usage_tracking() -> None:

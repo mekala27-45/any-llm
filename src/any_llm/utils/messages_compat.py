@@ -888,6 +888,10 @@ def chat_completion_to_message_response(completion: ChatCompletion) -> MessageRe
                     tool_input = json.loads(fn.arguments) if fn.arguments else {}
                 except (json.JSONDecodeError, TypeError):
                     tool_input = {}
+                # A tool_use block takes an object, and the arguments can be other JSON, such as null for a tool
+                # that has no parameters.
+                if not isinstance(tool_input, dict):
+                    tool_input = {}
                 content_blocks.append(
                     _tool_use_block(
                         tc.id,
