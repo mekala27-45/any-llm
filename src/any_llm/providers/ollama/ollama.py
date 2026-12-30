@@ -17,6 +17,8 @@ MISSING_PACKAGES_ERROR = None
 try:
     from ollama import AsyncClient
 
+    from any_llm.providers.openai.xml_reasoning import wrap_chunks_with_xml_reasoning
+
     from .utils import (
         _convert_models_list,
         _convert_tool_calls,
@@ -372,8 +374,11 @@ class OllamaProvider(AnyLLM):
         completion_kwargs = self._convert_completion_params(params, **kwargs)
 
         if params.stream:
-            return self._stream_completion_async(
-                params.model_id, cleaned_messages, output_format=output_format, **completion_kwargs
+            # Like the non-streaming conversion, read reasoning that a model writes as tags in content.
+            return wrap_chunks_with_xml_reasoning(
+                self._stream_completion_async(
+                    params.model_id, cleaned_messages, output_format=output_format, **completion_kwargs
+                )
             )
 
         response: OllamaChatResponse = await self.client.chat(

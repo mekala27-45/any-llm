@@ -19,6 +19,7 @@ from any_llm.providers.ollama.utils import (
     _create_openai_chunk_from_ollama_chunk,
 )
 from any_llm.types.completion import ChatCompletion, ChatCompletionChunk, CompletionParams
+from any_llm.utils.streaming import ChatCompletionAccumulator
 
 
 async def _completed_stream() -> AsyncIterator[OllamaChatResponse]:
@@ -360,6 +361,36 @@ def test_think_extraction_keeps_mixed_tags_in_textual_order(native_thinking: str
     assert message.reasoning is not None
     assert message.reasoning.content == (native_thinking or "first\nsecond")
     assert message.content == (content if native_thinking else "middleend")
+
+
+@pytest.mark.asyncio
+async def test_streaming_extracts_think_content_split_across_chunks() -> None:
+    """A streamed reply splits tagged reasoning out of content, as the non-streaming conversion does."""
+
+    async def _stream() -> AsyncIterator[OllamaChatResponse]:
+        for text in ("<think>", "Check the", " units.", "</think>", "It is 42."):
+            yield OllamaChatResponse(model="llama3.1", message=OllamaMessage(role="assistant", content=text))
+        yield OllamaChatResponse(
+            model="llama3.1", message=OllamaMessage(role="assistant", content=""), done=True, done_reason="stop"
+        )
+
+    with patch.object(OllamaProvider, "_init_client"):
+        provider = OllamaProvider(api_key=None)
+        provider.client = Mock()
+        provider.client.chat = AsyncMock(return_value=_stream())
+
+        result = await provider._acompletion(
+            CompletionParams(model_id="llama3.1", messages=[{"role": "user", "content": "Hello"}], stream=True)
+        )
+        accumulator = ChatCompletionAccumulator()
+        async for chunk in result:  # type: ignore[union-attr]
+            accumulator.add(chunk)
+
+    message = accumulator.completion.choices[0].message
+    assert message.reasoning is not None
+    assert message.reasoning.content == "Check the units."
+    assert message.content == "It is 42."
+    assert accumulator.completion.choices[0].finish_reason == "stop"
 
 
 def test_create_chat_completion_preserves_timing_details() -> None:
